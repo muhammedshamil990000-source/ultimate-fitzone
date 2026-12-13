@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Register | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-zinc-100">
+    <div class="mx-auto flex min-h-screen max-w-6xl flex-col justify-center px-4 py-12 lg:flex-row lg:items-center lg:gap-16">
+      <div class="mb-10 lg:mb-0 lg:w-1/2">
+        <a href="index.html" class="inline-flex items-center gap-2 text-zinc-400 hover:text-white">← Back home</a>
+        <h1 class="mt-6 text-4xl font-black text-white">Create your member account</h1>
+        <p class="mt-4 text-zinc-400">New registrations default to the member role. Admins can promote gym owners from the admin console.</p>
+      </div>
+      <div class="lg:w-1/2">
+        <form id="form-register" class="rounded-3xl border border-zinc-800 bg-black/60 p-8 shadow-2xl backdrop-blur">
+          <div class="grid gap-4 sm:grid-cols-2">
+            <div>
+              <label class="text-sm text-zinc-300">First name</label>
+              <input name="firstName" required class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-orange-500/60 focus:outline-none focus:ring-4 focus:ring-orange-500/20" />
+            </div>
+            <div>
+              <label class="text-sm text-zinc-300">Last name</label>
+              <input name="lastName" required class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-orange-500/60 focus:outline-none focus:ring-4 focus:ring-orange-500/20" />
+            </div>
+          </div>
+          <label class="mt-4 block text-sm text-zinc-300">Email</label>
+          <input name="email" type="email" required class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-orange-500/60 focus:outline-none focus:ring-4 focus:ring-orange-500/20" />
+          <label class="mt-4 block text-sm text-zinc-300">Phone (optional)</label>
+          <input name="phone" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-orange-500/60 focus:outline-none focus:ring-4 focus:ring-orange-500/20" />
+          <label class="mt-4 block text-sm text-zinc-300">Password (min 8)</label>
+          <input name="password" type="password" minlength="8" required class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm focus:border-orange-500/60 focus:outline-none focus:ring-4 focus:ring-orange-500/20" />
+          <button type="submit" class="mt-6 w-full rounded-full bg-gradient-to-r from-red-600 to-orange-500 py-3 text-sm font-bold text-white hover:brightness-110">Create account</button>
+          <p class="mt-4 text-center text-sm text-zinc-500">Already training with us? <a href="login.html" class="text-orange-400 hover:underline">Login</a></p>
+          <p id="form-error" class="mt-3 hidden text-sm text-red-400"></p>
+        </form>
+      </div>
+    </div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      document.getElementById('form-register').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const err = document.getElementById('form-error');
+        err.classList.add('hidden');
+        const fd = new FormData(e.target);
+        try {
+          const data = await window.Api.api('/auth/register', {
+            method: 'POST',
+            body: {
+              email: fd.get('email'),
+              password: fd.get('password'),
+              firstName: fd.get('firstName'),
+              lastName: fd.get('lastName'),
+              phone: fd.get('phone') || '',
+            },
+          });
+          window.Auth.setSession(data.token, data.user);
+          window.UI.toast('Account created', 'success');
+          window.Auth.redirectByRole(data.user);
+        } catch (ex) {
+          err.textContent = ex.message || 'Registration failed';
+          err.classList.remove('hidden');
+        }
+      });
+    </script>
+  </body>
+</html>

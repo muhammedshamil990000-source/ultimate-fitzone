@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Profile | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-zinc-100">
+    <div class="mx-auto max-w-3xl px-4 py-10">
+      <a href="javascript:history.back()" class="text-sm text-orange-400 hover:underline">← Back</a>
+      <h1 class="mt-4 text-3xl font-black text-white">Profile & goals</h1>
+      <div id="guest" class="mt-6 rounded-2xl border border-zinc-800 bg-black/50 p-6 text-sm text-zinc-400">
+        Login as a member to manage plans, trainers, and progress.
+        <a href="login.html" class="ml-2 text-orange-400 hover:underline">Login</a>
+      </div>
+      <div id="member" class="mt-6 hidden space-y-6">
+        <section class="rounded-2xl border border-zinc-800 bg-black/50 p-6">
+          <h2 class="text-lg font-bold text-white">Account</h2>
+          <form id="prof" class="mt-4 grid gap-3 sm:grid-cols-2">
+            <input name="firstName" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="First name" />
+            <input name="lastName" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="Last name" />
+            <input name="phone" class="sm:col-span-2 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="Phone" />
+            <button class="sm:col-span-2 rounded-full bg-gradient-to-r from-red-600 to-orange-500 py-2 text-sm font-bold text-white">Save profile</button>
+          </form>
+        </section>
+        <section class="rounded-2xl border border-zinc-800 bg-black/50 p-6">
+          <h2 class="text-lg font-bold text-white">Fitness plan</h2>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button data-plan="silver" class="plan rounded-full border border-zinc-700 px-3 py-1 text-xs">Silver</button>
+            <button data-plan="gold" class="plan rounded-full border border-zinc-700 px-3 py-1 text-xs">Gold</button>
+            <button data-plan="premium" class="plan rounded-full border border-zinc-700 px-3 py-1 text-xs">Premium</button>
+          </div>
+        </section>
+        <section class="rounded-2xl border border-zinc-800 bg-black/50 p-6">
+          <h2 class="text-lg font-bold text-white">Preferred workout time</h2>
+          <p class="mt-2 text-xs text-zinc-500">Morning, afternoon, or evening — synced with your calendar preferences.</p>
+          <div class="mt-4 flex flex-wrap gap-2">
+            <button type="button" data-slot="morning" class="pslot rounded-full border border-zinc-700 px-3 py-1 text-xs">Morning</button>
+            <button type="button" data-slot="afternoon" class="pslot rounded-full border border-zinc-700 px-3 py-1 text-xs">Afternoon</button>
+            <button type="button" data-slot="evening" class="pslot rounded-full border border-zinc-700 px-3 py-1 text-xs">Evening</button>
+          </div>
+          <p id="pslot-hint" class="mt-2 text-xs text-zinc-500"></p>
+        </section>
+        <section class="rounded-2xl border border-zinc-800 bg-black/50 p-6">
+          <select id="trainer" class="mt-3 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm"></select>
+          <button id="saveTrainer" class="mt-3 rounded-full border border-orange-600/60 px-4 py-2 text-xs font-semibold text-orange-200 hover:bg-orange-950/40">Save trainer</button>
+        </section>
+        <section class="rounded-2xl border border-zinc-800 bg-black/50 p-6">
+          <h2 class="text-lg font-bold text-white">BMI & progress log</h2>
+          <form id="prog" class="mt-4 grid gap-3 sm:grid-cols-3">
+            <input name="weightKg" type="number" step="0.1" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="Weight kg" />
+            <input name="heightCm" type="number" step="0.1" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="Height cm" />
+            <input name="bodyFatPercent" type="number" step="0.1" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="Body fat %" />
+            <button class="sm:col-span-3 rounded-full bg-zinc-100 py-2 text-sm font-bold text-black">Log entry</button>
+          </form>
+          <p id="bmi" class="mt-3 text-sm text-zinc-400"></p>
+        </section>
+      </div>
+    </div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      const isMember = user && ['member', 'user'].includes(user.role);
+      if (!token || !user || !isMember) {
+        document.getElementById('guest').classList.remove('hidden');
+      } else {
+        document.getElementById('guest').classList.add('hidden');
+        document.getElementById('member').classList.remove('hidden');
+        (async () => {
+          const me = await window.Api.api('/auth/me');
+          const u = me.user;
+          const form = document.getElementById('prof');
+          form.firstName.value = u.firstName;
+          form.lastName.value = u.lastName;
+          form.phone.value = u.phone || '';
+          const tr = await window.Api.api('/public/trainers');
+          const sel = document.getElementById('trainer');
+          tr.items.forEach((t) => {
+            const o = document.createElement('option');
+            o.value = t.id;
+            o.textContent = `${t.firstName} ${t.lastName} · ${t.gym?.name || ''}`;
+            sel.appendChild(o);
+          });
+          if (u.assignedTrainer) sel.value = u.assignedTrainer.id || u.assignedTrainer;
+          document.getElementById('pslot-hint').textContent = u.preferredWorkoutSlot
+            ? `Saved preference: ${u.preferredWorkoutSlot}`
+            : 'No preference saved.';
+        })().catch((e) => window.UI.toast(e.message, 'error'));
+
+        document.querySelectorAll('.pslot').forEach((b) =>
+          b.addEventListener('click', async () => {
+            try {
+              await window.Api.api('/users/preferences/workout-slot', {
+                method: 'POST',
+                body: { slot: b.getAttribute('data-slot') },
+              });
+              window.UI.toast('Preference saved', 'success');
+              document.getElementById('pslot-hint').textContent = `Saved preference: ${b.getAttribute('data-slot')}`;
+            } catch (err) {
+              window.UI.toast(err.message, 'error');
+            }
+          })
+        );
+
+        document.getElementById('prof').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          try {
+            await window.Api.api('/users/profile', {
+              method: 'PATCH',
+              body: { firstName: fd.get('firstName'), lastName: fd.get('lastName'), phone: fd.get('phone') },
+            });
+            window.UI.toast('Profile saved', 'success');
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+        document.querySelectorAll('.plan').forEach((b) =>
+          b.addEventListener('click', async () => {
+            try {
+              await window.Api.api('/users/fitness-plan', { method: 'POST', body: { fitnessPlan: b.getAttribute('data-plan') } });
+              window.UI.toast('Plan updated', 'success');
+            } catch (err) {
+              window.UI.toast(err.message, 'error');
+            }
+          })
+        );
+        document.getElementById('saveTrainer').addEventListener('click', async () => {
+          const trainerId = document.getElementById('trainer').value;
+          try {
+            await window.Api.api('/users/trainer', { method: 'POST', body: { trainerId } });
+            window.UI.toast('Trainer saved', 'success');
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+        document.getElementById('prog').addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const fd = new FormData(e.target);
+          const w = Number(fd.get('weightKg'));
+          const h = Number(fd.get('heightCm'));
+          const bmi = w && h ? +(w / Math.pow(h / 100, 2)).toFixed(1) : null;
+          document.getElementById('bmi').textContent = bmi ? `Calculated BMI: ${bmi}` : '';
+          try {
+            await window.Api.api('/users/progress', {
+              method: 'POST',
+              body: { weightKg: w, heightCm: h, bodyFatPercent: fd.get('bodyFatPercent') || undefined },
+            });
+            window.UI.toast('Progress logged', 'success');
+            e.target.reset();
+          } catch (err) {
+            window.UI.toast(err.message, 'error');
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

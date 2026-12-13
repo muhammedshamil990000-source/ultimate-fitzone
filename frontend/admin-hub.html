@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin hub | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950 text-zinc-100">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/format.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/socket-client.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      if (!token || !user || user.role !== 'admin') window.location.href = 'admin-login.html';
+      window.Shell.mountShell(document.getElementById('app'), {
+        role: 'admin',
+        active: 'admin-hub.html',
+        title: 'Platform finance & users',
+      });
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Total income (12m)</p>
+            <p id="i1" class="mt-2 text-xl font-black text-emerald-400">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Expenses logged</p>
+            <p id="i2" class="mt-2 text-xl font-black text-red-300">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Net P&L</p>
+            <p id="i3" class="mt-2 text-xl font-black text-white">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Membership revenue</p>
+            <p id="i4" class="mt-2 text-xl font-black text-orange-300">—</p>
+          </div>
+        </div>
+        <div class="mt-8 grid gap-8 lg:grid-cols-2">
+          <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h2 class="text-lg font-bold text-white">Members (sample)</h2>
+            <div id="u" class="mt-4 space-y-2 text-sm"></div>
+          </section>
+          <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h2 class="text-lg font-bold text-white">Trainers (sample)</h2>
+            <div id="t" class="mt-4 space-y-2 text-sm"></div>
+          </section>
+        </div>`;
+
+      (async () => {
+        const fin = await window.Api.api('/admin/finance/summary');
+        document.getElementById('i1').textContent = window.Format.formatINR(fin.totalIncome);
+        document.getElementById('i2').textContent = window.Format.formatINR(fin.totalExpenses);
+        document.getElementById('i3').textContent = window.Format.formatINR(fin.netPnL);
+        document.getElementById('i4').textContent = window.Format.formatINR(fin.membershipRevenue);
+        const mu = await window.Api.api('/admin/users?role=user&limit=15');
+        const box = document.getElementById('u');
+        mu.items.forEach((m) => {
+          const row = document.createElement('div');
+          row.className = 'rounded-xl border border-zinc-800 px-3 py-2';
+          row.textContent = `${m.firstName} ${m.lastName} · ${m.email}`;
+          box.appendChild(row);
+        });
+        const tr = await window.Api.api('/admin/users?role=trainer&limit=15');
+        const tb = document.getElementById('t');
+        tr.items.forEach((m) => {
+          const row = document.createElement('div');
+          row.className = 'rounded-xl border border-zinc-800 px-3 py-2';
+          row.textContent = `${m.firstName} ${m.lastName} · ${m.email}`;
+          tb.appendChild(row);
+        });
+      })().catch((e) => window.UI.toast(e.message, 'error'));
+      window.Realtime.connectRealtime();
+    </script>
+  </body>
+</html>

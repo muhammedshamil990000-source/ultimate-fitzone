@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Member dashboard | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/socket-client.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      (function init() {
+        const token = window.Auth.getToken();
+        const user = window.Auth.getUser();
+        const isMember = user && ['member', 'user'].includes(user.role);
+        if (!token || !user || !isMember) {
+          window.location.href = 'login.html';
+          return;
+        }
+        window.Shell.mountShell(document.getElementById('app'), {
+          role: 'member',
+          active: 'dashboard-user.html',
+          title: 'Your command center',
+        });
+        const main = document.getElementById('main-content');
+        main.innerHTML = `
+          <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            <div class="rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 to-black p-5">
+              <p class="text-xs uppercase text-zinc-500">Upcoming sessions</p>
+              <p id="s-sessions" class="mt-2 text-3xl font-black text-white">—</p>
+            </div>
+            <div class="rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 to-black p-5">
+              <p class="text-xs uppercase text-zinc-500">Orders</p>
+              <p id="s-orders" class="mt-2 text-3xl font-black text-orange-400">—</p>
+            </div>
+            <div class="rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 to-black p-5">
+              <p class="text-xs uppercase text-zinc-500">Unread alerts</p>
+              <p id="s-notif" class="mt-2 text-3xl font-black text-red-400">—</p>
+            </div>
+            <div class="rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 to-black p-5">
+              <p class="text-xs uppercase text-zinc-500">Attendance (30d)</p>
+              <p id="s-att" class="mt-2 text-3xl font-black text-emerald-400">—</p>
+            </div>
+          </div>
+          <div class="mt-8 grid gap-6 lg:grid-cols-3">
+            <div class="lg:col-span-2 rounded-2xl border border-zinc-800 bg-black/40 p-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-white">Progress snapshot</h2>
+                <a href="profile.html" class="text-xs text-orange-400 hover:underline">Log metrics</a>
+              </div>
+              <canvas id="chart-progress" class="mt-4 max-h-72"></canvas>
+            </div>
+            <div class="rounded-2xl border border-zinc-800 bg-black/40 p-4">
+              <h2 class="text-lg font-bold text-white">Quick actions</h2>
+              <div class="mt-4 space-y-2 text-sm">
+                <a href="calendar.html" class="block rounded-xl border border-zinc-800 px-3 py-2 text-zinc-300 hover:border-orange-500/50">Open workout calendar</a>
+                <a href="shop.html" class="block rounded-xl border border-zinc-800 px-3 py-2 text-zinc-300 hover:border-orange-500/50">Browse pro shop</a>
+                <button id="btn-checkin" class="w-full rounded-xl border border-red-700/50 bg-red-950/40 px-3 py-2 text-left font-semibold text-red-100 hover:bg-red-950/70">Check in today</button>
+              </div>
+              <div id="feed" class="mt-6 space-y-3 text-xs text-zinc-400"></div>
+            </div>
+          </div>`;
+
+        window.Realtime.connectRealtime();
+
+        (async () => {
+          try {
+            const dash = await window.Api.api('/dashboard/user');
+            document.getElementById('s-sessions').textContent = dash.stats.upcomingSessions;
+            document.getElementById('s-orders').textContent = dash.stats.totalOrders;
+            document.getElementById('s-notif').textContent = dash.stats.unreadNotifications;
+            document.getElementById('s-att').textContent = dash.stats.attendanceLast30Days;
+            const badge = document.getElementById('notif-badge');
+            if (dash.stats.unreadNotifications > 0) {
+              badge.textContent = dash.stats.unreadNotifications;
+              badge.classList.remove('hidden');
+            }
+            const prog = await window.Api.api('/users/progress?limit=8');
+            const labels = prog.items.map((p) => new Date(p.recordedAt).toLocaleDateString()).reverse();
+            const weights = prog.items.map((p) => p.weightKg).reverse();
+            const ctx = document.getElementById('chart-progress');
+            if (labels.length) {
+              new Chart(ctx, {
+                type: 'line',
+                data: {
+                  labels,
+                  datasets: [
+                    {
+                      label: 'Weight (kg)',
+                      data: weights,
+                      borderColor: '#f97316',
+                      backgroundColor: 'rgba(249,115,22,0.15)',
+                      tension: 0.35,
+                      fill: true,
+                    },
+                  ],
+                },
+                options: {
+                  plugins: { legend: { labels: { color: '#e4e4e7' } } },
+                  scales: {
+                    x: { ticks: { color: '#a1a1aa' }, grid: { color: '#27272a' } },
+                    y: { ticks: { color: '#a1a1aa' }, grid: { color: '#27272a' } },
+                  },
+                },
+              });
+            } else {
+              ctx.replaceWith(Object.assign(document.createElement('p'), { className: 'mt-6 text-sm text-zinc-500', textContent: 'Log your first weigh-in from your profile to unlock charts.' }));
+            }
+            const notifs = await window.Api.api('/notifications?unread=true&limit=5');
+            const feed = document.getElementById('feed');
+            notifs.items.forEach((n) => {
+              const el = document.createElement('div');
+              el.className = 'rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2';
+              el.innerHTML = `<p class="font-semibold text-zinc-200">${n.title}</p><p>${n.body}</p>`;
+              feed.appendChild(el);
+            });
+          } catch (e) {
+            window.UI.toast(e.message, 'error');
+          }
+        })();
+
+        document.getElementById('btn-checkin').addEventListener('click', async () => {
+          try {
+            await window.Api.api('/users/attendance/check-in', { method: 'POST' });
+            window.UI.toast('Checked in', 'success');
+          } catch (e) {
+            window.UI.toast(e.message, 'error');
+          }
+        });
+      })();
+    </script>
+  </body>
+</html>

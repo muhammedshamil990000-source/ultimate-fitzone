@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Member detail | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950 text-zinc-100">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      if (!token || !user || user.role !== 'trainer') window.location.href = 'login.html';
+      window.Shell.mountShell(document.getElementById('app'), {
+        role: 'trainer',
+        active: 'trainer-member.html',
+        title: 'Member management',
+      });
+      const main = document.getElementById('main-content');
+      const params = new URLSearchParams(window.location.search);
+      const memberId = params.get('id');
+
+      main.innerHTML = `
+        <p class="text-sm text-zinc-500">Open from the client list with <code class="text-orange-300">?id=USER_ID</code> or enter an ID.</p>
+        <div class="mt-4 flex flex-wrap gap-2">
+          <input id="mid" type="number" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm" placeholder="Member user id" value="${memberId || ''}" />
+          <button id="load" class="rounded-full bg-orange-600 px-4 py-2 text-sm font-bold text-white">Load</button>
+        </div>
+        <div id="panel" class="mt-8 hidden space-y-6">
+          <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h2 id="mname" class="text-xl font-bold text-white"></h2>
+            <p id="meta" class="mt-2 text-sm text-zinc-400"></p>
+          </section>
+          <div class="grid gap-6 lg:grid-cols-2">
+            <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+              <h3 class="font-semibold text-white">Assign workout plan</h3>
+              <form id="wp" class="mt-3 grid gap-2 text-sm">
+                <input name="title" required class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2" placeholder="Plan title" />
+                <button class="rounded-full border border-zinc-600 py-2 font-semibold">Create / update draft</button>
+              </form>
+            </section>
+            <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+              <h3 class="font-semibold text-white">Assign diet plan</h3>
+              <form id="dp" class="mt-3 grid gap-2 text-sm">
+                <input name="title" required class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2" placeholder="Diet title" />
+                <select name="category" class="rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2">
+                  <option value="weight_loss">Weight loss</option>
+                  <option value="muscle_gain">Muscle gain</option>
+                  <option value="maintenance">Maintenance</option>
+                  <option value="custom">Custom</option>
+                </select>
+                <button class="rounded-full border border-zinc-600 py-2 font-semibold">Save diet plan</button>
+              </form>
+            </section>
+          </div>
+          <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h3 class="font-semibold text-white">Progress</h3>
+            <div id="prog" class="mt-3 space-y-2 text-xs text-zinc-400"></div>
+          </section>
+        </div>`;
+
+      let currentId = null;
+
+      async function loadMember() {
+        const id = Number(document.getElementById('mid').value);
+        if (!id) return window.UI.toast('Enter member id', 'error');
+        currentId = id;
+        const d = await window.Api.api(`/trainers/clients/${id}`);
+        document.getElementById('panel').classList.remove('hidden');
+        const m = d.member;
+        document.getElementById('mname').textContent = `${m.firstName} ${m.lastName}`;
+        document.getElementById('meta').textContent = `${m.email} · Plan ${m.fitnessPlan} · Membership ${
+          m.membershipPaymentStatus
+        } · Preferred slot: ${m.preferredWorkoutSlot || '—'}`;
+        const prog = document.getElementById('prog');
+        prog.innerHTML = '';
+        if (!d.progress.length) prog.innerHTML = '<p>No progress entries.</p>';
+        d.progress.forEach((p) => {
+          const el = document.createElement('div');
+          el.textContent = `${new Date(p.recordedAt).toLocaleDateString()} — ${p.weightKg || '—'} kg`;
+          prog.appendChild(el);
+        });
+      }
+
+      document.getElementById('load').addEventListener('click', () => loadMember().catch((e) => window.UI.toast(e.message, 'error')));
+      document.getElementById('wp').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!currentId) return;
+        const fd = new FormData(e.target);
+        try {
+          await window.Api.api('/trainers/workout-plans', {
+            method: 'POST',
+            body: { userId: currentId, title: fd.get('title'), exercises: [{ name: 'Custom block', sets: '3x10' }] },
+          });
+          window.UI.toast('Workout plan saved', 'success');
+        } catch (err) {
+          window.UI.toast(err.message, 'error');
+        }
+      });
+      document.getElementById('dp').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (!currentId) return;
+        const fd = new FormData(e.target);
+        try {
+          await window.Api.api('/trainers/diet-plans', {
+            method: 'POST',
+            body: { userId: currentId, title: fd.get('title'), category: fd.get('category'), meals: [{ name: 'Meals', items: ['Coach-assigned plan'] }] },
+          });
+          window.UI.toast('Diet plan saved', 'success');
+        } catch (err) {
+          window.UI.toast(err.message, 'error');
+        }
+      });
+
+      if (memberId) loadMember().catch((e) => window.UI.toast(e.message, 'error'));
+    </script>
+  </body>
+</html>

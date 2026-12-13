@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin dashboard | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/socket-client.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      if (!token || !user || user.role !== 'admin') window.location.href = 'login.html';
+      window.Shell.mountShell(document.getElementById('app'), {
+        role: 'admin',
+        active: 'dashboard-admin.html',
+        title: 'System control',
+      });
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Users</p>
+            <p id="a1" class="mt-2 text-3xl font-black text-white">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Orders</p>
+            <p id="a2" class="mt-2 text-3xl font-black text-orange-400">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Active SKUs</p>
+            <p id="a3" class="mt-2 text-3xl font-black text-emerald-400">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Logs (24h)</p>
+            <p id="a4" class="mt-2 text-3xl font-black text-red-400">—</p>
+          </div>
+        </div>
+        <div class="mt-8 grid gap-6 lg:grid-cols-2">
+          <div class="rounded-2xl border border-zinc-800 bg-black/40 p-4">
+            <h2 class="text-lg font-bold text-white">Users by role</h2>
+            <canvas id="ac" class="mt-4 max-h-72"></canvas>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-black/40 p-4">
+            <h2 class="text-lg font-bold text-white">Recent activity</h2>
+            <div id="logs" class="mt-4 max-h-72 space-y-2 overflow-y-auto text-xs text-zinc-400"></div>
+          </div>
+        </div>`;
+      window.Realtime.connectRealtime();
+      (async () => {
+        const d = await window.Api.api('/dashboard/admin');
+        document.getElementById('a1').textContent = d.stats.users;
+        document.getElementById('a2').textContent = d.stats.orders;
+        document.getElementById('a3').textContent = d.stats.activeProducts;
+        document.getElementById('a4').textContent = d.stats.activityLogs24h;
+        const an = await window.Api.api('/admin/analytics');
+        const labels = an.usersByRole.map((x) => x.id);
+        const data = an.usersByRole.map((x) => x.count);
+        new Chart(document.getElementById('ac'), {
+          type: 'doughnut',
+          data: {
+            labels,
+            datasets: [{ data, backgroundColor: ['#ef4444', '#f97316', '#22c55e', '#6366f1'] }],
+          },
+          options: { plugins: { legend: { position: 'bottom', labels: { color: '#e4e4e7' } } } },
+        });
+        const act = await window.Api.api('/admin/activity?limit=8');
+        const box = document.getElementById('logs');
+        act.items.forEach((l) => {
+          const row = document.createElement('div');
+          row.className = 'rounded-lg border border-zinc-800/80 bg-zinc-950/60 px-3 py-2';
+          row.textContent = `${l.action} · ${l.actor ? l.actor.email : 'system'}`;
+          box.appendChild(row);
+        });
+      })().catch((e) => window.UI.toast(e.message, 'error'));
+    </script>
+  </body>
+</html>

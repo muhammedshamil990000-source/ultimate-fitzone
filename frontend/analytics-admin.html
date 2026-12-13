@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin analytics | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="min-h-screen bg-zinc-950 px-4 py-10 text-zinc-100">
+    <a href="dashboard-admin.html" class="text-sm text-orange-400 hover:underline">← Dashboard</a>
+    <h1 class="mt-4 text-3xl font-black text-white">Platform analytics</h1>
+    <canvas id="c" class="mt-8 max-h-96"></canvas>
+    <script src="js/config.js"></script>
+    <script src="js/format.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      if (!window.Auth.getToken() || window.Auth.getUser()?.role !== 'admin') window.location.href = 'login.html';
+      (async () => {
+        const an = await window.Api.api('/admin/analytics');
+        const labels = an.ordersByStatus.map((x) => x.id);
+        const data = an.ordersByStatus.map((x) => x.count);
+        new Chart(document.getElementById('c'), {
+          type: 'bar',
+          data: { labels, datasets: [{ label: 'Orders', data, backgroundColor: '#f97316' }] },
+          options: {
+            plugins: { title: { display: true, text: `All-time revenue (paid pipeline): ${window.Format.formatINR(an.revenueTotal)}`, color: '#fafafa' }, legend: { labels: { color: '#e4e4e7' } } },
+            scales: { x: { ticks: { color: '#a1a1aa' }, grid: { color: '#27272a' } }, y: { ticks: { color: '#a1a1aa' }, grid: { color: '#27272a' } } },
+          },
+        });
+      })().catch((e) => window.UI.toast(e.message, 'error'));
+    </script>
+  </body>
+</html>

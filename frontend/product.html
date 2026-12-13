@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Product | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+  </head>
+  <body class="min-h-screen bg-zinc-950 px-4 py-10 text-zinc-100">
+    <a href="shop.html" class="text-sm text-orange-400 hover:underline">← Shop</a>
+    <div id="root" class="mx-auto mt-6 max-w-lg rounded-3xl border border-zinc-800 bg-black/60 p-8"></div>
+    <script src="js/config.js"></script>
+    <script src="js/format.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      if (!window.Auth.getToken()) {
+        window.location.href = 'login.html';
+      }
+      const id = new URLSearchParams(window.location.search).get('id');
+      const root = document.getElementById('root');
+      if (!id) root.textContent = 'Missing product id.';
+      else
+        window.Api.api(`/products/${id}`)
+          .then((d) => {
+              const p = d.product;
+              let imageUrl = '';
+              if (p.image) {
+                imageUrl = String(p.image).trim();
+                if (!/^https?:\/\//i.test(imageUrl)) imageUrl = window.APP_CONFIG.SOCKET_URL + imageUrl;
+              }
+              root.innerHTML = `
+                ${imageUrl ? `<div class="mb-4"><img src="${imageUrl}" alt="${p.name}" class="w-full rounded-xl object-cover max-h-96"></div>` : ''}
+                <p class="text-xs uppercase text-orange-400">${p.category}</p>
+                <h1 class="mt-2 text-3xl font-black text-white">${p.name}</h1>
+                <p class="mt-3 text-zinc-400">${p.description || ''}</p>
+                <p class="mt-2 text-sm text-zinc-500">${p.gym?.name || ''}</p>
+                <p class="mt-6 text-3xl font-black text-white">${window.Format.formatINR(p.price)}</p>
+                <button id="add" class="mt-6 w-full rounded-full bg-gradient-to-r from-red-600 to-orange-500 py-3 text-sm font-bold text-white">Add to cart</button>`;
+            document.getElementById('add').onclick = () => {
+              const cart = JSON.parse(localStorage.getItem('ufz_cart') || '[]');
+              cart.push({ productId: p.id, name: p.name, price: p.price, gym: p.gym?.id, qty: 1 });
+              localStorage.setItem('ufz_cart', JSON.stringify(cart));
+              window.UI.toast('Added to cart', 'success');
+            };
+          })
+          .catch((e) => {
+            root.textContent = e.message;
+          });
+    </script>
+  </body>
+</html>

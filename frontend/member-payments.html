@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Payments | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950 text-zinc-100">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/format.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      const isMember = user && ['member', 'user'].includes(user.role);
+      if (!token || !user || !isMember) window.location.href = 'login.html';
+      window.Shell.mountShell(document.getElementById('app'), {
+        role: 'member',
+        active: 'member-payments.html',
+        title: 'Membership payments',
+      });
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="rounded-2xl border border-zinc-800 bg-gradient-to-br from-zinc-900 to-black p-6">
+          <p class="text-xs uppercase text-zinc-500">Membership status</p>
+          <p id="mstat" class="mt-2 text-2xl font-black text-white">—</p>
+          <p id="mplan" class="mt-1 text-sm text-zinc-400">Plan tier: —</p>
+          <p id="mnext" class="mt-2 text-sm text-orange-300">Next payment due: —</p>
+        </div>
+        <section class="mt-8 rounded-2xl border border-zinc-800 bg-black/40 p-5">
+          <h2 class="text-lg font-bold text-white">Pay membership (demo)</h2>
+          <p class="mt-1 text-xs text-zinc-500">UPI, credit card, debit card, or net banking — mock completion after creating a pending payment.</p>
+          <div class="mt-4 grid gap-3 sm:grid-cols-2">
+            <label class="text-xs text-zinc-400">Tier <select id="tier" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white">
+              <option value="silver">Silver</option><option value="gold">Gold</option><option value="premium">Premium</option>
+            </select></label>
+            <label class="text-xs text-zinc-400">Method <select id="method" class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm text-white">
+              <option value="upi">UPI</option><option value="credit_card">Credit card</option><option value="debit_card">Debit card</option><option value="net_banking">Net banking</option>
+            </select></label>
+          </div>
+          <button id="pay" class="mt-4 rounded-full bg-gradient-to-r from-red-600 to-orange-500 px-6 py-2 text-sm font-bold text-white">Create payment</button>
+          <p id="pay-msg" class="mt-3 text-xs text-zinc-500"></p>
+        </section>
+        <section class="mt-8 rounded-2xl border border-zinc-800 bg-black/40 p-5">
+          <h2 class="text-lg font-bold text-white">Payment history</h2>
+          <div id="hist" class="mt-4 space-y-2 text-sm"></div>
+        </section>`;
+
+      async function refresh() {
+        const data = await window.Api.api('/payments');
+        document.getElementById('mstat').textContent = data.membership.status || 'none';
+        document.getElementById('mplan').textContent = `Plan tier: ${data.membership.fitnessPlan || 'none'}`;
+        const paid = data.items
+          .filter((p) => p.purpose === 'membership' && p.status === 'completed')
+          .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt))[0];
+        if (paid) {
+          const due = new Date(new Date(paid.updatedAt).getTime() + 30 * 24 * 60 * 60 * 1000);
+          document.getElementById('mnext').textContent = `Next payment due: ${due.toLocaleDateString()}`;
+        } else {
+          document.getElementById('mnext').textContent = 'Next payment due: Pay now to activate membership.';
+        }
+        const hist = document.getElementById('hist');
+        hist.innerHTML = '';
+        if (!data.items.length) hist.innerHTML = '<p class="text-zinc-500">No payments yet.</p>';
+        data.items.forEach((p) => {
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 px-3 py-2';
+          const dueDateText =
+            p.purpose === 'membership' && p.status === 'completed'
+              ? ` · due ${new Date(new Date(p.updatedAt).getTime() + 30 * 24 * 60 * 60 * 1000).toLocaleDateString()}`
+              : '';
+          row.innerHTML = `<span>${p.method.replace('_', ' ')} · ${p.status}${dueDateText}</span><span class="font-mono text-orange-300">${window.Format.formatINR(
+            p.amount
+          )}</span>`;
+          if (p.status === 'pending') {
+            const b = document.createElement('button');
+            b.className = 'rounded-lg border border-emerald-700/50 px-2 py-1 text-xs text-emerald-200';
+            b.textContent = 'Complete (mock)';
+            b.onclick = async () => {
+              await window.Api.api(`/payments/${p.id}/complete-mock`, { method: 'POST' });
+              window.UI.toast('Payment completed', 'success');
+              refresh().catch((e) => window.UI.toast(e.message, 'error'));
+            };
+            row.appendChild(b);
+          }
+          hist.appendChild(row);
+        });
+      }
+
+      document.getElementById('pay').addEventListener('click', async () => {
+        try {
+          const tier = document.getElementById('tier').value;
+          const method = document.getElementById('method').value;
+          const res = await window.Api.api('/payments/membership', { method: 'POST', body: { membershipTier: tier, method } });
+          await window.Api.api(`/payments/${res.payment.id}/complete-mock`, { method: 'POST' });
+          document.getElementById('pay-msg').textContent = `Payment #${res.payment.id} completed and added to revenue.`;
+          window.UI.toast('Payment completed', 'success');
+          refresh().catch((e) => window.UI.toast(e.message, 'error'));
+        } catch (e) {
+          window.UI.toast(e.message, 'error');
+        }
+      });
+
+      refresh().catch((e) => window.UI.toast(e.message, 'error'));
+    </script>
+  </body>
+</html>

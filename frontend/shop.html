@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pro Shop | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-zinc-100">
+    <header class="border-b border-zinc-800 bg-black/60 backdrop-blur">
+      <div class="mx-auto flex max-w-6xl items-center justify-between px-4 py-4">
+        <a href="index.html" class="font-bold text-white">Ultimate Fit Zone</a>
+        <nav class="flex gap-4 text-sm text-zinc-400">
+          <a href="cart.html" class="hover:text-white">Cart</a>
+          <a href="login.html" class="hover:text-white">Login</a>
+        </nav>
+      </div>
+    </header>
+    <main class="mx-auto max-w-6xl px-4 py-8">
+      <div class="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
+        <div>
+          <h1 class="text-3xl font-black text-white">Pro shop</h1>
+          <p class="text-zinc-400">Protein, supplements, equipment, and accessories from partner gyms.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button data-cat="" class="cat rounded-full border border-zinc-700 px-3 py-1 text-xs hover:border-orange-500/60">All</button>
+          <button data-cat="protein" class="cat rounded-full border border-zinc-700 px-3 py-1 text-xs">Protein</button>
+          <button data-cat="supplements" class="cat rounded-full border border-zinc-700 px-3 py-1 text-xs">Supplements</button>
+          <button data-cat="equipment" class="cat rounded-full border border-zinc-700 px-3 py-1 text-xs">Equipment</button>
+          <button data-cat="accessories" class="cat rounded-full border border-zinc-700 px-3 py-1 text-xs">Accessories</button>
+        </div>
+      </div>
+      <div id="grid" class="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3"></div>
+      <p id="empty" class="mt-10 hidden text-center text-zinc-500">No products match your filters.</p>
+    </main>
+    <script src="js/config.js"></script>
+    <script src="js/format.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      if (!window.Auth.getToken()) {
+        window.location.href = 'login.html';
+      }
+      const grid = document.getElementById('grid');
+      let category = '';
+      async function load() {
+        const qs = new URLSearchParams({ limit: 24 });
+        if (category) qs.set('category', category);
+        const data = await window.Api.api(`/products?${qs}`);
+        grid.innerHTML = '';
+        document.getElementById('empty').classList.toggle('hidden', data.items.length > 0);
+        for (const p of data.items) {
+          const card = document.createElement('article');
+          card.className = 'group flex flex-col rounded-2xl border border-zinc-800 bg-zinc-900/40 p-4 shadow-lg transition hover:-translate-y-1 hover:border-orange-500/40';
+          let imageUrl = '';
+          if (p.image) {
+            imageUrl = String(p.image).trim();
+            if (!/^https?:\/\//i.test(imageUrl)) imageUrl = window.APP_CONFIG.SOCKET_URL + imageUrl;
+          }
+          card.innerHTML = `
+            <div class="mb-3 h-36 rounded-xl overflow-hidden ${imageUrl ? '' : 'bg-gradient-to-br from-zinc-800 to-black'}">${
+              imageUrl ? `<img src="${imageUrl}" alt="${p.name}" class="w-full h-full object-cover">` : ''
+            }</div>
+            <p class="text-xs uppercase tracking-widest text-orange-400">${p.category}</p>
+            <h3 class="mt-1 text-lg font-bold text-white">${p.name}</h3>
+            <p class="mt-1 line-clamp-2 text-sm text-zinc-400">${p.description || ''}</p>
+            <p class="mt-2 text-xs text-zinc-500">${p.gym?.name || 'Gym'}</p>
+            <div class="mt-4 flex items-center justify-between gap-2">
+              <p class="text-xl font-black text-white">${window.Format.formatINR(p.price)}</p>
+              <div class="flex items-center gap-2">
+                <a href="product.html?id=${p.id}" class="text-xs text-zinc-500 hover:text-orange-400">Details</a>
+                <button data-add class="rounded-full bg-gradient-to-r from-red-600 to-orange-500 px-3 py-1 text-xs font-bold text-white">Add</button>
+              </div>
+            </div>`;
+          card.querySelector('[data-add]').addEventListener('click', () => {
+            const raw = localStorage.getItem('ufz_cart');
+            const cart = raw ? JSON.parse(raw) : [];
+            cart.push({ productId: p.id, name: p.name, price: p.price, gym: p.gym?.id, qty: 1 });
+            localStorage.setItem('ufz_cart', JSON.stringify(cart));
+            window.UI.toast('Added to cart', 'success');
+          });
+          grid.appendChild(card);
+        }
+      }
+      document.querySelectorAll('.cat').forEach((b) =>
+        b.addEventListener('click', () => {
+          category = b.getAttribute('data-cat') || '';
+          load().catch((e) => window.UI.toast(e.message, 'error'));
+        })
+      );
+      load().catch((e) => window.UI.toast(e.message, 'error'));
+    </script>
+  </body>
+</html>

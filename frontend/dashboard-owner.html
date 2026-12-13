@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Owner dashboard | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.6/dist/chart.umd.min.js"></script>
+    <script src="https://cdn.socket.io/4.8.1/socket.io.min.js"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/format.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/socket-client.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      if (!token || !user || user.role !== 'owner') window.location.href = 'login.html';
+      window.Shell.mountShell(document.getElementById('app'), {
+        role: 'owner',
+        active: 'dashboard-owner.html',
+        title: 'Revenue & operations',
+      });
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5 mb-6">
+          <p class="text-xs uppercase text-zinc-500">Owner profile</p>
+          <p id="owner-name" class="mt-2 text-2xl font-black text-white">Loading owner profile…</p>
+          <p id="owner-meta" class="mt-1 text-sm text-zinc-400"></p>
+          <p id="owner-gym" class="mt-3 text-sm text-zinc-300"></p>
+        </div>
+        <div class="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">30d revenue</p>
+            <p id="o1" class="mt-2 text-3xl font-black text-emerald-400">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">30d orders</p>
+            <p id="o2" class="mt-2 text-3xl font-black text-white">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Members</p>
+            <p id="o3" class="mt-2 text-3xl font-black text-orange-400">—</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-5">
+            <p class="text-xs uppercase text-zinc-500">Low stock SKUs</p>
+            <p id="o4" class="mt-2 text-3xl font-black text-red-400">—</p>
+          </div>
+        </div>
+        <div class="mt-8 grid gap-4 md:grid-cols-2">
+          <div class="rounded-2xl border border-zinc-800 bg-black/40 p-4">
+            <h2 class="text-lg font-bold text-white">Finance (12 months)</h2>
+            <p id="fin" class="mt-3 text-sm text-zinc-400">Loading…</p>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-black/40 p-4">
+            <h2 class="text-lg font-bold text-white">Recent membership payments</h2>
+            <div id="payment-summary" class="mt-3 space-y-2 text-sm text-zinc-300"></div>
+          </div>
+          <div class="rounded-2xl border border-zinc-800 bg-black/40 p-4">
+            <h2 class="text-lg font-bold text-white">Shortcuts</h2>
+            <div class="mt-3 flex flex-col gap-2 text-sm">
+              <a href="owner-hub.html" class="text-orange-400 hover:underline">P&L, members & trainers</a>
+              <a href="owner-store.html" class="text-orange-400 hover:underline">Gym store inventory</a>
+            </div>
+          </div>
+        </div>
+        <div class="mt-8 rounded-2xl border border-zinc-800 bg-black/40 p-4">
+          <h2 class="text-lg font-bold text-white">Sales pulse</h2>
+          <canvas id="oc" class="mt-4 max-h-72"></canvas>
+        </div>`;
+      window.Realtime.connectRealtime();
+      window.addEventListener('ufz-notification', (e) => {
+        const payload = e.detail;
+        if (payload?.meta?.event === 'membership.payment.completed') {
+          loadOwnerDashboard().catch((err) => console.warn('Owner dashboard refresh failed', err));
+        }
+      });
+      async function loadOwnerDashboard() {
+        const d = await window.Api.api('/dashboard/owner');
+        document.getElementById('o1').textContent = window.Format.formatINR(d.stats.revenue30d);
+        document.getElementById('o2').textContent = d.stats.orders30d;
+        document.getElementById('o3').textContent = d.stats.members;
+        document.getElementById('o4').textContent = d.stats.lowStockProducts;
+
+        const me = await window.Api.api('/auth/me');
+        document.getElementById('owner-name').textContent = `${me.user.firstName} ${me.user.lastName}`;
+        document.getElementById('owner-meta').textContent = `${me.user.email} · ${me.user.phone || 'No phone'}`;
+        if (me.gym) {
+          document.getElementById('owner-gym').textContent = `${me.gym.name} · ${me.gym.city || ''}`;
+        }
+
+        const fin = await window.Api.api('/owners/finance/summary');
+        document.getElementById('fin').textContent = `Membership ${window.Format.formatINR(
+          fin.membershipRevenue
+        )} · Store ${window.Format.formatINR(fin.storeRevenue)} · Expenses ${window.Format.formatINR(
+          fin.totalExpenses
+        )} · Net ${window.Format.formatINR(fin.netPnL)}`;
+
+        const payments = await window.Api.api('/owners/finance/payments');
+        const payBox = document.getElementById('payment-summary');
+        if (!payments.items.length) {
+          payBox.innerHTML = '<p class="text-zinc-500">No recent payments yet.</p>';
+        } else {
+          payBox.innerHTML = '';
+          payments.items.slice(0, 5).forEach((p) => {
+            const row = document.createElement('div');
+            row.className = 'flex items-center justify-between gap-2 rounded-xl border border-zinc-800 px-3 py-2';
+            row.innerHTML = `<span class="truncate">${p.user.firstName} ${p.user.lastName} · ${p.method.replace('_', ' ')} · ${p.status}</span><span class="font-mono text-orange-300">${window.Format.formatINR(p.amount)}</span>`;
+            payBox.appendChild(row);
+          });
+        }
+      }
+
+      const chart = new Chart(document.getElementById('oc'), {
+        type: 'line',
+        data: {
+          labels: ['W1', 'W2', 'W3', 'W4'],
+          datasets: [{ label: 'Revenue (INR)', data: [99000, 158000, 142000, 199000], borderColor: '#f97316', tension: 0.35, fill: true, backgroundColor: 'rgba(249,115,22,0.12)' }],
+        },
+        options: {
+          plugins: { legend: { labels: { color: '#e4e4e7' } } },
+          scales: {
+            x: { ticks: { color: '#a1a1aa' }, grid: { color: '#27272a' } },
+            y: { ticks: { color: '#a1a1aa' }, grid: { color: '#27272a' } },
+          },
+        },
+      });
+
+      loadOwnerDashboard().catch((e) => window.UI.toast(e.message, 'error'));
+      setInterval(() => {
+        loadOwnerDashboard().catch((e) => console.warn('Owner dashboard refresh failed', e));
+      }, 15000);
+    </script>
+  </body>
+</html>

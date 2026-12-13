@@ -1,0 +1,8 @@
+{
+  "name": "ultimate-fit-zone",
+  "private": true,
+  "description": "Serve the static frontend (run backend separately from /backend)",
+  "scripts": {
+    "serve": "node tools/static-server.js 5500"
+  }
+}

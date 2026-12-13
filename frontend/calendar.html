@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Workout calendar | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-zinc-100">
+    <div class="mx-auto max-w-5xl px-4 py-8">
+      <a href="javascript:history.back()" class="text-sm text-orange-400 hover:underline">← Back</a>
+      <div class="mt-4 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 class="text-3xl font-black text-white">Workout calendar</h1>
+          <p id="hint" class="mt-1 text-sm text-zinc-500"></p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="prev" type="button" class="rounded-xl border border-zinc-700 px-3 py-1.5 text-sm hover:border-orange-500/50">←</button>
+          <span id="label" class="min-w-[10rem] text-center text-sm font-semibold text-white"></span>
+          <button id="next" type="button" class="rounded-xl border border-zinc-700 px-3 py-1.5 text-sm hover:border-orange-500/50">→</button>
+        </div>
+      </div>
+      <div id="note-legend" class="mt-4 hidden flex-wrap gap-4 text-xs text-zinc-400">
+        <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-sky-400"></span> Day note</span>
+      </div>
+      <div class="mt-4 flex flex-wrap gap-4 text-xs text-zinc-400">
+        <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-amber-400"></span> Scheduled</span>
+        <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-500"></span> Completed</span>
+        <span class="inline-flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-violet-400"></span> Time slot</span>
+      </div>
+      <div class="mt-6 overflow-x-auto rounded-2xl border border-zinc-800 bg-black/40 p-4">
+        <div class="grid grid-cols-7 gap-1 text-center text-xs font-semibold uppercase text-zinc-500">
+          <div>Mon</div>
+          <div>Tue</div>
+          <div>Wed</div>
+          <div>Thu</div>
+          <div>Fri</div>
+          <div>Sat</div>
+          <div>Sun</div>
+        </div>
+        <div id="grid" class="mt-2 grid grid-cols-7 gap-1 text-xs"></div>
+      </div>
+      <p id="member-note-hint" class="mt-3 hidden text-xs text-zinc-500">Members: click a date to add or edit notes (saved per day).</p>
+      <div id="list" class="mt-8 space-y-2"></div>
+    </div>
+
+    <div id="note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+      <div class="w-full max-w-lg rounded-2xl border border-zinc-700 bg-zinc-950 p-5 shadow-2xl">
+        <h3 id="modal-title" class="text-lg font-bold text-white"></h3>
+        <p class="mt-1 text-xs text-zinc-500">Up to 5000 characters. Clear the text and save to remove the note.</p>
+        <textarea
+          id="modal-note"
+          rows="6"
+          class="mt-3 w-full resize-y rounded-xl border border-zinc-800 bg-black px-3 py-2 text-sm text-zinc-100 placeholder:text-zinc-600 focus:border-orange-500/50 focus:outline-none focus:ring-2 focus:ring-orange-500/20"
+          placeholder="How did training feel? Weights, cardio, energy…"
+        ></textarea>
+        <div class="mt-4 flex flex-wrap justify-end gap-2">
+          <button id="modal-cancel" type="button" class="rounded-xl border border-zinc-700 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-900">Cancel</button>
+          <button id="modal-save" type="button" class="rounded-xl bg-gradient-to-r from-red-600 to-orange-500 px-4 py-2 text-sm font-bold text-white">Save note</button>
+        </div>
+      </div>
+    </div>
+
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      if (!token || !user) {
+        window.location.href = 'login.html';
+      } else {
+        const isMember = ['member', 'user'].includes(user.role);
+        const pathSchedules = user.role === 'trainer' ? '/trainers/schedules' : '/users/schedules';
+        document.getElementById('hint').textContent = isMember
+          ? 'Sessions, completion status, and your daily notes.'
+          : 'Monthly view of sessions you coach.';
+        if (isMember) {
+          document.getElementById('note-legend').classList.remove('hidden');
+          document.getElementById('member-note-hint').classList.remove('hidden');
+        }
+
+        let cursor = new Date();
+        cursor.setDate(1);
+        let notesByDate = {};
+        let selectedIso = null;
+
+        function ymdMonth(d) {
+          const y = d.getFullYear();
+          const m = String(d.getMonth() + 1).padStart(2, '0');
+          return `${y}-${m}`;
+        }
+
+        function isoDay(y, monthIndex, day) {
+          const m = String(monthIndex + 1).padStart(2, '0');
+          const dd = String(day).padStart(2, '0');
+          return `${y}-${m}-${dd}`;
+        }
+
+        function mondayIndex(d) {
+          const day = d.getDay();
+          return day === 0 ? 6 : day - 1;
+        }
+
+        const modal = document.getElementById('note-modal');
+        const modalNote = document.getElementById('modal-note');
+        const modalTitle = document.getElementById('modal-title');
+
+        function openModal(iso) {
+          selectedIso = iso;
+          modalTitle.textContent = `Notes · ${iso}`;
+          modalNote.value = notesByDate[iso] || '';
+          modal.classList.remove('hidden');
+          modal.classList.add('flex');
+          modalNote.focus();
+        }
+
+        function closeModal() {
+          selectedIso = null;
+          modal.classList.add('hidden');
+          modal.classList.remove('flex');
+        }
+
+        document.getElementById('modal-cancel').addEventListener('click', closeModal);
+        document.getElementById('modal-save').addEventListener('click', async () => {
+          if (!selectedIso || !isMember) return;
+          try {
+            await window.Api.api(`/users/calendar-notes/${selectedIso}`, {
+              method: 'PUT',
+              body: { note: modalNote.value },
+            });
+            if (modalNote.value.trim()) notesByDate[selectedIso] = modalNote.value;
+            else delete notesByDate[selectedIso];
+            window.UI.toast('Note saved', 'success');
+            closeModal();
+            loadMonth().catch((e) => window.UI.toast(e.message, 'error'));
+          } catch (e) {
+            window.UI.toast(e.message, 'error');
+          }
+        });
+        modal.addEventListener('click', (e) => {
+          if (e.target === modal) closeModal();
+        });
+        document.addEventListener('keydown', (e) => {
+          if (e.key === 'Escape' && !modal.classList.contains('hidden')) closeModal();
+        });
+
+        async function loadMonth() {
+          const key = ymdMonth(cursor);
+          document.getElementById('label').textContent = cursor.toLocaleString(undefined, { month: 'long', year: 'numeric' });
+
+          const data = await window.Api.api(`${pathSchedules}?month=${key}`);
+          const items = data.items || [];
+
+          if (isMember) {
+            const n = await window.Api.api(`/users/calendar-notes?month=${key}`);
+            notesByDate = {};
+            (n.items || []).forEach((row) => {
+              notesByDate[row.date] = row.note;
+            });
+          } else {
+            notesByDate = {};
+          }
+
+          const byDay = {};
+          items.forEach((s) => {
+            const d = new Date(s.startAt).getDate();
+            if (!byDay[d]) byDay[d] = [];
+            byDay[d].push(s);
+          });
+
+          const y = cursor.getFullYear();
+          const mi = cursor.getMonth();
+          const first = new Date(y, mi, 1);
+          const startPad = mondayIndex(first);
+          const daysInMonth = new Date(y, mi + 1, 0).getDate();
+          const grid = document.getElementById('grid');
+          grid.innerHTML = '';
+          for (let i = 0; i < startPad; i += 1) {
+            const cell = document.createElement('div');
+            cell.className = 'min-h-[5.5rem] rounded-lg border border-transparent bg-zinc-950/30';
+            grid.appendChild(cell);
+          }
+          for (let day = 1; day <= daysInMonth; day += 1) {
+            const iso = isoDay(y, mi, day);
+            const cell = document.createElement('div');
+            const hasNote = isMember && notesByDate[iso] && String(notesByDate[iso]).trim();
+            cell.className = `min-h-[5.5rem] rounded-lg border bg-zinc-900/40 p-1 transition ${
+              hasNote ? 'border-sky-500/50 ring-1 ring-sky-500/20' : 'border-zinc-800'
+            } ${isMember ? 'cursor-pointer hover:border-orange-500/40' : ''}`;
+            if (isMember) {
+              cell.title = 'Click to edit note for this day';
+              cell.addEventListener('click', () => openModal(iso));
+            }
+            const head = document.createElement('div');
+            head.className = 'flex items-start justify-between gap-1';
+            const dayNum = document.createElement('span');
+            dayNum.className = 'text-right text-[10px] font-bold text-zinc-500';
+            dayNum.textContent = String(day);
+            head.appendChild(dayNum);
+            if (hasNote) {
+              const mark = document.createElement('span');
+              mark.className = 'text-[10px] text-sky-300';
+              mark.textContent = '●';
+              mark.title = 'Has note';
+              head.appendChild(mark);
+            }
+            cell.appendChild(head);
+            if (hasNote) {
+              const preview = document.createElement('div');
+              preview.className = 'mt-0.5 line-clamp-2 text-[9px] leading-tight text-sky-200/90';
+              preview.textContent = notesByDate[iso];
+              cell.appendChild(preview);
+            }
+            (byDay[day] || []).forEach((s) => {
+              const dot = document.createElement('div');
+              const done = s.status === 'completed';
+              dot.className = `mt-0.5 truncate rounded px-1 py-0.5 text-[10px] ${
+                done ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-100'
+              }`;
+              dot.textContent = s.title || 'Session';
+              cell.appendChild(dot);
+            });
+            if (byDay[day]?.some((s) => s.timeSlot)) {
+              const slot = document.createElement('div');
+              slot.className = 'mt-0.5 text-[9px] text-violet-300';
+              slot.textContent = (byDay[day].find((s) => s.timeSlot) || {}).timeSlot || '';
+              cell.appendChild(slot);
+            }
+            grid.appendChild(cell);
+          }
+
+          const list = document.getElementById('list');
+          list.innerHTML = '<p class="text-sm font-semibold text-white">Agenda this month</p>';
+          if (!items.length) {
+            const p = document.createElement('p');
+            p.className = 'mt-2 text-sm text-zinc-500';
+            p.textContent = 'No sessions in this month.';
+            list.appendChild(p);
+          } else {
+            items
+              .slice()
+              .sort((a, b) => new Date(a.startAt) - new Date(b.startAt))
+              .forEach((s) => {
+                const row = document.createElement('div');
+                row.className =
+                  'flex flex-col gap-1 rounded-2xl border border-zinc-800 bg-black/50 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between';
+                const who =
+                  user.role === 'trainer'
+                    ? `${s.user?.firstName || ''} ${s.user?.lastName || ''}`
+                    : `${s.trainer?.firstName || ''} ${s.trainer?.lastName || ''}`;
+                const st = s.status === 'completed' ? 'Completed' : 'Scheduled';
+                row.innerHTML = `<div><p class="font-semibold text-white">${s.title}</p><p class="text-xs text-zinc-500">${who} · ${st}</p></div><div class="text-right text-xs text-zinc-400">${new Date(
+                  s.startAt
+                ).toLocaleString()}${s.timeSlot ? `<br/><span class="text-violet-300">${s.timeSlot}</span>` : ''}</div>`;
+                list.appendChild(row);
+              });
+          }
+        }
+
+        document.getElementById('prev').addEventListener('click', () => {
+          cursor.setMonth(cursor.getMonth() - 1);
+          loadMonth().catch((e) => window.UI.toast(e.message, 'error'));
+        });
+        document.getElementById('next').addEventListener('click', () => {
+          cursor.setMonth(cursor.getMonth() + 1);
+          loadMonth().catch((e) => window.UI.toast(e.message, 'error'));
+        });
+
+        loadMonth().catch((e) => window.UI.toast(e.message, 'error'));
+      }
+    </script>
+  </body>
+</html>

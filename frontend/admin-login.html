@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Admin Login | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="min-h-screen bg-zinc-950 text-zinc-100">
+    <div class="mx-auto flex min-h-screen max-w-6xl flex-col justify-center px-4 py-12 lg:flex-row lg:items-center lg:gap-16">
+      <div class="mb-10 lg:mb-0 lg:w-1/2">
+        <a href="index.html" class="inline-flex items-center gap-2">
+          <span class="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-red-600 to-orange-500 font-black text-white">UF</span>
+          <span class="text-xl font-bold">Ultimate Fit Zone</span>
+        </a>
+        <h1 class="mt-8 text-4xl font-black leading-tight text-white">Admin portal access.</h1>
+        <p class="mt-4 text-zinc-400">Use your administrator credentials to manage users, orders, and analytics from the secure admin console.</p>
+      </div>
+      <div class="lg:w-1/2">
+        <form id="form-admin-login" class="rounded-3xl border border-zinc-800 bg-black/60 p-8 shadow-2xl backdrop-blur">
+          <p class="text-sm font-medium text-zinc-300">Sign in as admin</p>
+          <label class="mt-5 block text-sm font-medium text-zinc-300">Email</label>
+          <input name="email" type="email" required class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none ring-orange-500/0 transition focus:border-orange-500/60 focus:ring-4 focus:ring-orange-500/20" />
+          <label class="mt-4 block text-sm font-medium text-zinc-300">Password</label>
+          <input name="password" type="password" required class="mt-1 w-full rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-2 text-sm outline-none focus:border-orange-500/60 focus:ring-4 focus:ring-orange-500/20" />
+          <p class="mt-4 text-sm text-zinc-400">Demo admin credentials: <span class="text-orange-400">admin@ultimatefitzone.com / Admin123!</span></p>
+          <div class="mt-4 flex items-center justify-between text-sm">
+            <a href="login.html" class="text-orange-400 hover:underline">Back to regular login</a>
+          </div>
+          <button type="submit" class="mt-6 w-full rounded-full bg-gradient-to-r from-red-600 to-orange-500 py-3 text-sm font-bold text-white hover:brightness-110">Sign in</button>
+          <p id="form-error" class="mt-3 hidden text-sm text-red-400"></p>
+        </form>
+      </div>
+    </div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script>
+      const form = document.getElementById('form-admin-login');
+      const err = document.getElementById('form-error');
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        err.classList.add('hidden');
+        const fd = new FormData(form);
+        try {
+          const data = await window.Api.api('/auth/login', {
+            method: 'POST',
+            body: { email: fd.get('email'), password: fd.get('password') },
+          });
+          if (!data.user || data.user.role !== 'admin') {
+            err.textContent = 'This login is reserved for administrators only.';
+            err.classList.remove('hidden');
+            return;
+          }
+          window.Auth.setSession(data.token, data.user);
+          window.UI.toast('Signed in successfully', 'success');
+          window.Auth.redirectByRole(data.user);
+        } catch (ex) {
+          err.textContent = ex.message || 'Login failed';
+          err.classList.remove('hidden');
+        }
+      });
+    </script>
+  </body>
+</html>

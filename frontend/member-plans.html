@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plans & diet | Ultimate Fit Zone</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="css/animations.css" />
+  </head>
+  <body class="bg-zinc-950 text-zinc-100">
+    <div id="app"></div>
+    <script src="js/config.js"></script>
+    <script src="js/auth.js"></script>
+    <script src="js/api.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/components/sidebar.js"></script>
+    <script>
+      const token = window.Auth.getToken();
+      const user = window.Auth.getUser();
+      const isMember = user && ['member', 'user'].includes(user.role);
+      if (!token || !user || !isMember) window.location.href = 'login.html';
+      window.Shell.mountShell(document.getElementById('app'), {
+        role: 'member',
+        active: 'member-plans.html',
+        title: 'Training & nutrition',
+      });
+      const main = document.getElementById('main-content');
+      main.innerHTML = `
+        <div class="grid gap-8 lg:grid-cols-2">
+          <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h2 class="text-lg font-bold text-white">Workout plans</h2>
+            <p class="mt-1 text-xs text-zinc-500">Assigned by your coach</p>
+            <div id="workouts" class="mt-4 space-y-3 text-sm"></div>
+          </section>
+          <section class="rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h2 class="text-lg font-bold text-white">Preferred workout time</h2>
+            <p class="mt-1 text-xs text-zinc-500">Morning · Afternoon · Evening</p>
+            <div class="mt-4 flex flex-wrap gap-2">
+              <button data-slot="morning" class="slot rounded-full border border-zinc-700 px-4 py-2 text-xs font-semibold hover:border-orange-500/60">Morning</button>
+              <button data-slot="afternoon" class="slot rounded-full border border-zinc-700 px-4 py-2 text-xs font-semibold hover:border-orange-500/60">Afternoon</button>
+              <button data-slot="evening" class="slot rounded-full border border-zinc-700 px-4 py-2 text-xs font-semibold hover:border-orange-500/60">Evening</button>
+              <button data-slot="" class="slot rounded-full border border-zinc-700 px-4 py-2 text-xs text-zinc-400 hover:border-zinc-500">Clear</button>
+            </div>
+            <p id="slot-status" class="mt-3 text-xs text-zinc-500"></p>
+          </section>
+          <section class="lg:col-span-2 rounded-2xl border border-zinc-800 bg-black/40 p-5">
+            <h2 class="text-lg font-bold text-white">Diet plans</h2>
+            <p class="mt-1 text-xs text-zinc-500">Templates (weight loss, muscle gain, maintenance) and coach-assigned plans</p>
+            <div class="mt-6 grid gap-6 md:grid-cols-2">
+              <div>
+                <h3 class="text-sm font-semibold text-orange-300">Gym templates</h3>
+                <div id="templates" class="mt-3 space-y-3 text-sm"></div>
+              </div>
+              <div>
+                <h3 class="text-sm font-semibold text-emerald-300">Your assigned plans</h3>
+                <div id="assigned" class="mt-3 space-y-3 text-sm"></div>
+              </div>
+            </div>
+          </section>
+        </div>`;
+
+      async function load() {
+        const [wp, diet, me] = await Promise.all([
+          window.Api.api('/users/workout-plans'),
+          window.Api.api('/users/diet-plans'),
+          window.Api.api('/auth/me'),
+        ]);
+        document.getElementById('slot-status').textContent = me.user.preferredWorkoutSlot
+          ? `Current: ${me.user.preferredWorkoutSlot}`
+          : 'No preference saved yet.';
+
+        const wbox = document.getElementById('workouts');
+        wbox.innerHTML = '';
+        if (!wp.items.length) wbox.innerHTML = '<p class="text-zinc-500">No active workout plans yet.</p>';
+        wp.items.forEach((p) => {
+          const el = document.createElement('div');
+          el.className = 'rounded-xl border border-zinc-800 bg-zinc-900/50 p-3';
+          el.innerHTML = `<p class="font-semibold text-white">${p.title}</p><p class="text-xs text-zinc-500">Coach: ${p.trainer?.firstName || ''} ${p.trainer?.lastName || ''}</p><p class="mt-2 text-xs text-zinc-400">${p.durationWeeks} weeks · ${(p.exercises || []).length} exercise blocks</p>`;
+          wbox.appendChild(el);
+        });
+
+        const tbox = document.getElementById('templates');
+        tbox.innerHTML = '';
+        diet.templates.forEach((d) => {
+          const el = document.createElement('div');
+          el.className = 'rounded-xl border border-zinc-800 bg-zinc-900/40 p-3';
+          el.innerHTML = `<p class="font-semibold text-white">${d.title}</p><p class="text-[10px] uppercase text-zinc-500">${d.category.replace('_', ' ')}</p><p class="mt-2 text-xs text-zinc-400">${d.description || ''}</p>`;
+          tbox.appendChild(el);
+        });
+
+        const abox = document.getElementById('assigned');
+        abox.innerHTML = '';
+        if (!diet.assigned.length) abox.innerHTML = '<p class="text-zinc-500">Your coach has not assigned a custom diet yet.</p>';
+        diet.assigned.forEach((d) => {
+          const el = document.createElement('div');
+          el.className = 'rounded-xl border border-zinc-800 bg-zinc-900/40 p-3';
+          el.innerHTML = `<p class="font-semibold text-white">${d.title}</p><p class="text-xs text-zinc-500">${d.trainer?.firstName || ''} ${d.trainer?.lastName || ''}</p>`;
+          abox.appendChild(el);
+        });
+      }
+
+      document.querySelectorAll('.slot').forEach((b) =>
+        b.addEventListener('click', async () => {
+          const slot = b.getAttribute('data-slot');
+          try {
+            await window.Api.api('/users/preferences/workout-slot', { method: 'POST', body: { slot: slot || null } });
+            window.UI.toast('Preference saved', 'success');
+            const me = await window.Api.api('/auth/me');
+            document.getElementById('slot-status').textContent = me.user.preferredWorkoutSlot
+              ? `Current: ${me.user.preferredWorkoutSlot}`
+              : 'Preference cleared.';
+          } catch (e) {
+            window.UI.toast(e.message, 'error');
+          }
+        })
+      );
+
+      load().catch((e) => window.UI.toast(e.message, 'error'));
+    </script>
+  </body>
+</html>
